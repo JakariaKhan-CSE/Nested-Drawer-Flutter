@@ -4,11 +4,11 @@ void main() => runApp(const MyApp());
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      home: const HomePage(),
-      theme: ThemeData(useMaterial3: true),
+    return const MaterialApp(
+      home: HomePage(),
       debugShowCheckedModeBanner: false,
     );
   }
@@ -20,73 +20,86 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Nested Drawer Demo')),
-      drawer: const _SideDrawer(),
-      body: const Center(child: Text('Your page content')),
+      appBar: AppBar(title: const Text("Nested Drawer Demo")),
+      // Our custom drawer widget
+      drawer: const SideDrawer(),
+      body: const Center(child: Text("Main Page Content")),
     );
   }
 }
 
-enum _DrawerPage { root, settings }
+/// Enum = list of possible drawer pages
+/// root = main drawer menu
+/// settings = submenu for Settings
+/// report = submenu for Report
+enum DrawerPage { root, settings, report }
 
-class _SideDrawer extends StatefulWidget {
-  const _SideDrawer({super.key});
+class SideDrawer extends StatefulWidget {
+  const SideDrawer({super.key});
 
   @override
-  State<_SideDrawer> createState() => _SideDrawerState();
+  State<SideDrawer> createState() => _SideDrawerState();
 }
 
-class _SideDrawerState extends State<_SideDrawer> {
-  final _stack = <_DrawerPage>[_DrawerPage.root];
+class _SideDrawerState extends State<SideDrawer> {
+  // Stack to keep track of where we are (root → settings/report → ...)
+  final List<DrawerPage> _stack = [DrawerPage.root];
+
+  // Whether we are moving forward or backward (for animation)
   bool _forward = true;
 
-  void _push(_DrawerPage page) {
+  // Navigate forward into a submenu
+  void _push(DrawerPage page) {
     setState(() {
       _forward = true;
       _stack.add(page);
     });
   }
 
-  bool _pop() {
+  // Go back to previous menu
+  void _pop() {
     if (_stack.length > 1) {
       setState(() {
         _forward = false;
         _stack.removeLast();
       });
-      return true;
+    } else {
+      Navigator.of(context).pop(); // closes drawer if already at root
     }
-    return false;
   }
 
   @override
   Widget build(BuildContext context) {
-    final page = _stack.last;
-    final width = page == _DrawerPage.root ? 300.0 : 240.0;
+    final page = _stack.last; // current page
+    final width = page == DrawerPage.root ? 300.0 : 240.0; // root wider, submenu narrower
 
     return Drawer(
       width: width,
       child: SafeArea(
+        // AnimatedSwitcher = smooth slide animation when changing pages
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 250),
           transitionBuilder: (child, anim) {
-            final tween = Tween<Offset>(
-              begin: Offset(_forward ? 1 : -1, 0),
+            final offset = Tween<Offset>(
+              begin: Offset(_forward ? 1 : -1, 0), // slide from right or left
               end: Offset.zero,
-            ).chain(CurveTween(curve: Curves.easeOutCubic));
-            return SlideTransition(position: anim.drive(tween), child: child);
+            ).animate(anim);
+            return SlideTransition(position: offset, child: child);
           },
+          // Switch between different drawer pages
           child: switch (page) {
-            _DrawerPage.root => _RootMenu(
-              key: const ValueKey('root'),
-              onOpenSettings: () => _push(_DrawerPage.settings),
+            DrawerPage.root => RootMenu(
+              key: const ValueKey("root"),
+              onOpenSettings: () => _push(DrawerPage.settings),
+              onOpenReport: () => _push(DrawerPage.report),
             ),
-            _ => _SettingsMenu(
-              key: const ValueKey('settings'),
+            DrawerPage.settings => SettingsMenu(
+              key: const ValueKey("settings"),
               onBack: _pop,
-              onOpenSecurity: () {
-                // Do something, then close the drawer:
-                Navigator.of(context).pop(); // closes the drawer
-              },
+            ),
+            DrawerPage.report => ReportMenu(
+              key: const ValueKey("report"),
+              onBack: _pop,
             ),
           },
         ),
@@ -95,79 +108,88 @@ class _SideDrawerState extends State<_SideDrawer> {
   }
 }
 
-class _RootMenu extends StatelessWidget {
+/// ======================= ROOT MENU =======================
+class RootMenu extends StatelessWidget {
   final VoidCallback onOpenSettings;
-  const _RootMenu({super.key, required this.onOpenSettings});
+  final VoidCallback onOpenReport;
 
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      key: const PageStorageKey('rootMenu'),
-      children: [
-        const _Header(title: 'AMBEL'),
-        _tile(Icons.person, 'My Account', () {}),
-        _tile(Icons.message_outlined, 'Message', () {}),
-        _tile(Icons.event, 'Schedule', () {}),
-        _tile(Icons.credit_card, 'Payment', () {}),
-        _tile(Icons.insert_chart_outlined, 'Report', () {}),
-        _tile(Icons.settings_outlined, 'Settings', onOpenSettings),
-      ],
-    );
-  }
-}
-
-class _SettingsMenu extends StatelessWidget {
-  final VoidCallback onBack;
-  final VoidCallback onOpenSecurity;
-  const _SettingsMenu({
+  const RootMenu({
     super.key,
-    required this.onBack,
-    required this.onOpenSecurity,
+    required this.onOpenSettings,
+    required this.onOpenReport,
   });
 
   @override
   Widget build(BuildContext context) {
     return ListView(
-      key: const PageStorageKey('settingsMenu'),
       children: [
-        ListTile(
-          leading: const Icon(Icons.arrow_back),
-          title: const Text('Back'),
-          onTap: onBack,
-        ),
-        const Divider(height: 0),
-        _tile(Icons.info_outline, 'Basic Info', () {}),
-        _tile(Icons.alarm, 'Reminder', () {}),
-        _tile(Icons.event, 'Schedule', () {}),
-        _tile(Icons.lock_outline, 'Security', onOpenSecurity),
-        _tile(Icons.integration_instructions, 'Integration', () {}),
+        const DrawerHeader(child: Text("AMBEL")),
+        _tile(Icons.person, "My Account", () {}),
+        _tile(Icons.message, "Message", () {}),
+        _tile(Icons.event, "Schedule", () {}),
+        _tile(Icons.payment, "Payment", () {}),
+        _tile(Icons.bar_chart, "Report", onOpenReport), // open Report submenu
+        _tile(Icons.settings, "Settings", onOpenSettings), // open Settings submenu
       ],
     );
   }
 }
 
-/* === helpers === */
+/// ======================= SETTINGS MENU =======================
+class SettingsMenu extends StatelessWidget {
+  final VoidCallback onBack;
 
-class _Header extends StatelessWidget {
-  final String title;
-  const _Header({required this.title});
+  const SettingsMenu({super.key, required this.onBack});
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-      trailing: IconButton(
-        icon: const Icon(Icons.close),
-        onPressed: () => Navigator.of(context).pop(),
-      ),
+    return ListView(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.arrow_back),
+          title: const Text("Back"),
+          onTap: onBack,
+        ),
+        const Divider(),
+        _tile(Icons.info, "Basic Info", () {}),
+        _tile(Icons.alarm, "Reminder", () {}),
+        _tile(Icons.schedule, "Schedule", () {}),
+        _tile(Icons.security, "Security", () {}),
+        _tile(Icons.integration_instructions, "Integration", () {}),
+      ],
     );
   }
 }
 
+/// ======================= REPORT MENU =======================
+class ReportMenu extends StatelessWidget {
+  final VoidCallback onBack;
+
+  const ReportMenu({super.key, required this.onBack});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.arrow_back),
+          title: const Text("Back"),
+          onTap: onBack,
+        ),
+        const Divider(),
+        _tile(Icons.analytics, "Sales Report", () {}),
+        _tile(Icons.show_chart, "Growth Report", () {}),
+        _tile(Icons.pie_chart, "Expense Report", () {}),
+      ],
+    );
+  }
+}
+
+/// ======================= Helper for ListTile =======================
 ListTile _tile(IconData icon, String title, VoidCallback onTap) {
   return ListTile(
     leading: Icon(icon),
     title: Text(title),
-    onTap: onTap, // NOTE: do NOT pop the drawer here if you want to stay inside it
+    onTap: onTap,
   );
 }
